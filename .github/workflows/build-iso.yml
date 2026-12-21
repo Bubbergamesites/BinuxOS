@@ -7,6 +7,10 @@ on:
         description: "Kubuntu release to base Binux on (folder name on cdimage.ubuntu.com)"
         default: "24.04"
         required: true
+      patch_live_splash:
+        description: "Show the Binux boot animation on the live USB too (untick if the USB won't boot)"
+        type: boolean
+        default: true
       publish_release:
         description: "Also publish the ISO as a GitHub Release (split into <2 GB parts)"
         type: boolean
@@ -32,11 +36,12 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools xorriso rsync zstd
+          sudo apt-get install -y squashfs-tools xorriso rsync zstd cpio initramfs-tools-core
 
       - name: Build Binux.iso
         env:
           KUBUNTU_RELEASE: ${{ inputs.kubuntu_release }}
+          PATCH_LIVE_SPLASH: ${{ inputs.patch_live_splash }}
         run: sudo -E bash build/build-iso.sh
 
       - name: Upload ISO as a workflow artifact
