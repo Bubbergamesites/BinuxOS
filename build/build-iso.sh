@@ -21,6 +21,48 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Puts the Binux Plymouth theme inside the live ISO's initrd so the boot animation shows on the USB too.
+# Works on a copy and only replaces casper/initrd after the new one passes a check.
+patch_live_initrd() {
+  local INITRD="$ISO_DIR/casper/initrd" X="$WORK/initrd-x" NEW="$WORK/initrd.new" M e SO rel
+  echo "==> Patching the live boot animation into casper/initrd"
+  rm -rf "$X" "$WORK/initrd-verify" "$NEW"; mkdir -p "$X"
+  unmkinitramfs "$INITRD" "$X" || return 1
+  if [ -d "$X/main" ]; then M="$X/main"; else M="$X"; fi
+  [ -d "$M/usr/share" ] || { echo "unexpected initrd layout"; return 1; }
+
+  mkdir -p "$M/usr/share/plymouth/themes/binux" "$M/etc/plymouth"
+  cp "$ROOT/assets/plymouth/binux.plymouth" "$ROOT/assets/plymouth/binux.script" "$ROOT/assets/plymouth/bubber.png" \
+     "$M/usr/share/plymouth/themes/binux/" || return 1
+  ln -sfn binux/binux.plymouth "$M/usr/share/plymouth/themes/default.plymouth"
+  printf '[Daemon]\nTheme=binux\nShowDelay=0\n' > "$M/etc/plymouth/plymouthd.conf"
+
+  # the theme uses Plymouth's "script" module; make sure it is in the initrd
+  if [ -z "$(find "$M" -name script.so 2>/dev/null)" ]; then
+    SO="$(find "$CH/usr/lib" -name script.so -path '*plymouth*' 2>/dev/null | head -n1 || true)"
+    if [ -n "$SO" ]; then
+      rel="${SO#"$CH"}"
+      mkdir -p "$M$(dirname "$rel")"; cp "$SO" "$M$rel"
+    else
+      echo "script.so not found anywhere"; return 1
+    fi
+  fi
+
+  : > "$NEW"
+  for e in "$X"/early*; do
+    [ -d "$e" ] || continue
+    ( cd "$e" && find . -print0 | cpio --null -R 0:0 -o -H newc --quiet ) >> "$NEW" || return 1
+  done
+  ( cd "$M" && find . -print0 | cpio --null -R 0:0 -o -H newc --quiet | zstd -19 -T0 -q ) >> "$NEW" || return 1
+
+  # check the new initrd unpacks and contains the theme before using it
+  mkdir -p "$WORK/initrd-verify"
+  unmkinitramfs "$NEW" "$WORK/initrd-verify" || return 1
+  [ -n "$(find "$WORK/initrd-verify" -path '*plymouth/themes/binux/binux.script')" ] || return 1
+  cp "$NEW" "$INITRD"
+  echo "    initrd patched ($(du -h "$INITRD" | cut -f1))"
+}
+
 echo "==> [1/7] Finding the Kubuntu ${REL} ISO"
 curl -fsSL "$BASE_URL/SHA256SUMS" -o SHA256SUMS
 LINE="$(grep -E 'kubuntu-.*-desktop-amd64\.iso$' SHA256SUMS | head -n1 || true)"
@@ -75,6 +117,10 @@ rm -f "$CH/etc/resolv.conf"
 mv "$CH/etc/resolv.conf.binux-bak" "$CH/etc/resolv.conf" 2>/dev/null || ln -sf ../run/systemd/resolve/stub-resolv.conf "$CH/etc/resolv.conf"
 rm -rf "$CH"/var/lib/apt/lists/* "$CH"/var/cache/apt/archives/*.deb
 for m in run dev/pts dev sys proc; do umount -lf "$CH/$m"; done
+
+if [ "${PATCH_LIVE_SPLASH:-true}" = "true" ]; then
+  patch_live_initrd || echo "WARN: live boot animation patch failed; keeping the original initrd"
+fi
 
 echo "==> [5/7] Compressing the system image (slowest step, 15-40 min)"
 rm -f "$ISO_DIR/casper/filesystem.squashfs"

@@ -12,6 +12,11 @@ on GitHub's servers, so your own computer doesn't have to do the work.
    (it is a zip containing `Binux.iso`).
 5. Flash `Binux.iso` to a USB stick with balenaEtcher or Rufus and boot from it.
 
+## Options when you click Run workflow
+- **patch_live_splash** (default on): puts the Bubber boot animation on the live USB too. If the USB ever
+  refuses to boot, run again with this unticked.
+- **publish_release**: also publishes the ISO as split parts on the Releases page.
+
 ## If it fails
 Open the failed run, click the red step, and copy the last ~40 lines of the log.
 

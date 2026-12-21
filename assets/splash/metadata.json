@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Id": "org.binux.splash",
+        "Name": "Binux",
+        "Description": "Bubber breathing on a dark purple background",
+        "Authors": [{ "Name": "Binux" }],
+        "Version": "1.0",
+        "License": "GPL-2.0+"
+    }
+}

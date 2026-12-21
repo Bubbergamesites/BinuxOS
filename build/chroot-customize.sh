@@ -82,12 +82,49 @@ echo "--- installer branding (best effort)"
   for d in /usr/share/calamares/branding/* /etc/calamares/branding/*; do
     [ -f "$d/branding.desc" ] || continue
     sed -i -E 's/^(\s*(productName|shortProductName|bootloaderEntryName):\s*).*/\1Binux/' "$d/branding.desc"
+    sed -i -E '/^\s*(versionedName|shortVersionedName):/ s/Kubuntu/Binux/g' "$d/branding.desc"
     for key in productLogo productIcon; do
       f="$(grep -E "^\s*$key:" "$d/branding.desc" | head -n1 | sed -E 's/^[^:]*:\s*"?([^"]*)"?.*/\1/' || true)"
       case "$f" in *.png) cp $A/bubber-256.png "$d/$f" ;; esac
     done
+    cp $A/bubber-256.png "$d/binux-logo.png"
+    api="$(grep -E '^\s*slideshowAPI:' "$d/branding.desc" | head -n1 | sed -E 's/^[^:]*:\s*//' || true)"
+    show="$(grep -E '^\s*slideshow:' "$d/branding.desc" | head -n1 | sed -E 's/^[^:]*:\s*"?([^"]*)"?.*/\1/' || true)"
+    if [ "$api" = "2" ] && [ -n "$show" ]; then cp $A/calamares/show.qml "$d/$show"; fi
   done
 ) || echo "WARN: installer branding skipped"
+
+echo "--- installer launcher name and icon"
+(
+  grep -rl "Kubuntu" /usr/share/applications /etc/skel /etc/xdg/autostart /usr/share/calamares 2>/dev/null | grep '\.desktop$' | while read -r f; do
+    sed -i -E '/^(Name|GenericName|Comment)(\[[^]]*\])?=/ s/Kubuntu/Binux/g' "$f"
+    if grep -qiE '^Exec=.*(calamares|ubiquity|install)' "$f"; then sed -i 's/^Icon=.*/Icon=binux/' "$f"; fi
+  done
+) || echo "WARN: launcher rename skipped"
+
+echo "--- start button icon (replace every 'start here' icon)"
+(
+  find /usr/share/icons /usr/share/pixmaps \( -type f -o -type l \) -name 'start-here*' 2>/dev/null | while read -r f; do
+    case "$f" in
+      *.svg)  cp -f --remove-destination $A/binux.svg "$f" ;;
+      *.svgz) gzip -c $A/binux.svg > "$f.tmp" && mv -f "$f.tmp" "$f" ;;
+      *.png)
+        sz="$(echo "$f" | grep -oE '/[0-9]+x[0-9]+/' | head -n1 | tr -d '/' | cut -dx -f1 || true)"
+        src="$A/bubber-${sz}.png"; [ -f "$src" ] || src="$A/bubber-256.png"
+        cp -f --remove-destination "$src" "$f" ;;
+    esac
+  done
+  find /usr/share/icons -maxdepth 2 -name 'icon-theme.cache' -delete
+) || echo "WARN: start icon swap skipped"
+
+echo "--- login splash screen"
+S=/usr/share/plasma/look-and-feel/org.binux.splash
+mkdir -p $S/contents/splash/images /etc/skel/.config
+cp $A/splash/Splash.qml $S/contents/splash/Splash.qml
+cp $A/bubber-256.png $S/contents/splash/images/bubber.png
+cp $A/splash/metadata.json $S/metadata.json
+printf '[KSplash]\nEngine=KSplashQML\nTheme=org.binux.splash\n' > /etc/xdg/ksplashrc
+cp /etc/xdg/ksplashrc /etc/skel/.config/ksplashrc
 
 echo "--- first-login script (start button icon, wallpaper, panel)"
 cat > /usr/local/bin/binux-firstrun <<'FIRSTRUN'
