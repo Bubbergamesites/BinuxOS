@@ -55,6 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sudo chown -R "$(id -u):$(id -g)" out
           cd out
           split -b 1900M -d Binux.iso Binux.iso.part
           gh release create "binux-${{ github.run_number }}" Binux.iso.part* Binux.iso.sha256 \
