@@ -66,10 +66,8 @@ chroot "$CH" /bin/bash /tmp/chroot-customize.sh
 
 chroot "$CH" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$ISO_DIR/casper/filesystem.manifest"
 
-# new initrd (carries the Binux boot splash)
-KVER="$(ls "$CH"/boot/vmlinuz-* | sort -V | tail -n1 | sed 's|.*/vmlinuz-||')"
-echo "    kernel $KVER"
-cp "$CH/boot/initrd.img-$KVER" "$ISO_DIR/casper/initrd"
+# The live ISO keeps its kernel + initrd in casper/ (the system image has no /boot kernel),
+# so we leave them untouched. The Binux boot splash is baked into the installed system.
 
 # tidy up the chroot
 rm -rf "$CH"/tmp/* "$CH/root/.bash_history" "$CH/usr/sbin/policy-rc.d"
