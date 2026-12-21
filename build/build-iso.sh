@@ -1,98 +1,63 @@
-#!/usr/bin/env bash
-# Builds Binux.iso: downloads Kubuntu, unpacks it, brands/themes it, and repacks it.
-# Runs as root on a GitHub Actions Ubuntu runner.
-set -euo pipefail
+name: Build Binux ISO
 
-REL="${KUBUNTU_RELEASE:-24.04}"
-BASE_URL="https://cdimage.ubuntu.com/kubuntu/releases/${REL}/release"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORK="$ROOT/work"
-OUT="$ROOT/out"
-CH="$WORK/chroot"
-ISO_DIR="$WORK/iso"
+on:
+  workflow_dispatch:
+    inputs:
+      kubuntu_release:
+        description: "Kubuntu release to base Binux on (folder name on cdimage.ubuntu.com)"
+        default: "24.04"
+        required: true
+      publish_release:
+        description: "Also publish the ISO as a GitHub Release (split into <2 GB parts)"
+        type: boolean
+        default: false
 
-mkdir -p "$WORK" "$OUT"
-cd "$WORK"
+permissions:
+  contents: write
 
-cleanup() {
-  set +e
-  for m in run dev/pts dev sys proc; do umount -lf "$CH/$m" 2>/dev/null; done
-  umount -lf "$WORK/mnt" 2>/dev/null
-}
-trap cleanup EXIT
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
 
-echo "==> [1/7] Finding the Kubuntu ${REL} ISO"
-curl -fsSL "$BASE_URL/SHA256SUMS" -o SHA256SUMS
-LINE="$(grep -E 'kubuntu-.*-desktop-amd64\.iso$' SHA256SUMS | head -n1 || true)"
-if [ -z "$LINE" ]; then
-  echo "ERROR: could not find a desktop ISO at $BASE_URL"; cat SHA256SUMS; exit 1
-fi
-ISO_NAME="$(echo "$LINE" | awk '{print $2}' | sed 's/^\*//')"
-ISO_SUM="$(echo "$LINE" | awk '{print $1}')"
-echo "    using $ISO_NAME"
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          df -h /
 
-echo "==> [2/7] Downloading it"
-curl -fL --retry 5 --retry-delay 5 -o base.iso "$BASE_URL/$ISO_NAME"
-echo "$ISO_SUM  base.iso" | sha256sum -c -
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools xorriso rsync zstd
 
-echo "==> [3/7] Unpacking"
-mkdir -p mnt "$ISO_DIR"
-mount -o loop,ro base.iso mnt
-if [ ! -f mnt/casper/filesystem.squashfs ]; then
-  echo "ERROR: this ISO has no casper/filesystem.squashfs (different layout). Contents of casper/:"
-  ls -la mnt/casper
-  exit 1
-fi
-rsync -a --exclude=/casper/filesystem.squashfs mnt/ "$ISO_DIR/"
-unsquashfs -no-progress -d "$CH" mnt/casper/filesystem.squashfs
-umount mnt
-chmod -R u+w "$ISO_DIR"
+      - name: Build Binux.iso
+        env:
+          KUBUNTU_RELEASE: ${{ inputs.kubuntu_release }}
+        run: sudo -E bash build/build-iso.sh
 
-echo "==> [4/7] Customizing the system (this is where Binux happens)"
-mount --bind /dev "$CH/dev"
-mount -t devpts devpts "$CH/dev/pts"
-mount -t proc proc "$CH/proc"
-mount -t sysfs sysfs "$CH/sys"
-mount -t tmpfs tmpfs "$CH/run"
+      - name: Upload ISO as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Binux-ISO
+          path: |
+            out/Binux.iso
+            out/Binux.iso.sha256
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
 
-mv "$CH/etc/resolv.conf" "$CH/etc/resolv.conf.binux-bak" 2>/dev/null || true
-printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$CH/etc/resolv.conf"
-printf '#!/bin/sh\nexit 101\n' > "$CH/usr/sbin/policy-rc.d"; chmod +x "$CH/usr/sbin/policy-rc.d"
-
-rm -rf "$CH/tmp/binux-assets"
-cp -r "$ROOT/assets" "$CH/tmp/binux-assets"
-cp "$ROOT/build/chroot-customize.sh" "$CH/tmp/chroot-customize.sh"
-chroot "$CH" /bin/bash /tmp/chroot-customize.sh
-
-chroot "$CH" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$ISO_DIR/casper/filesystem.manifest"
-
-# The live ISO keeps its kernel + initrd in casper/ (the system image has no /boot kernel),
-# so we leave them untouched. The Binux boot splash is baked into the installed system.
-
-# tidy up the chroot
-rm -rf "$CH"/tmp/* "$CH/root/.bash_history" "$CH/usr/sbin/policy-rc.d"
-rm -f "$CH/etc/resolv.conf"
-mv "$CH/etc/resolv.conf.binux-bak" "$CH/etc/resolv.conf" 2>/dev/null || ln -sf ../run/systemd/resolve/stub-resolv.conf "$CH/etc/resolv.conf"
-rm -rf "$CH"/var/lib/apt/lists/* "$CH"/var/cache/apt/archives/*.deb
-for m in run dev/pts dev sys proc; do umount -lf "$CH/$m"; done
-
-echo "==> [5/7] Compressing the system image (slowest step, 15-40 min)"
-rm -f "$ISO_DIR/casper/filesystem.squashfs"
-mksquashfs "$CH" "$ISO_DIR/casper/filesystem.squashfs" -comp zstd -Xcompression-level 15 -b 1M -noappend -no-progress
-du -sx --block-size=1 "$CH" | cut -f1 > "$ISO_DIR/casper/filesystem.size"
-rm -rf "$CH"
-
-echo "==> [6/7] Renaming Kubuntu to Binux in the boot menu"
-for f in "$ISO_DIR/boot/grub/grub.cfg" "$ISO_DIR/boot/grub/loopback.cfg" "$ISO_DIR/.disk/info"; do
-  if [ -f "$f" ]; then sed -i 's/Kubuntu/Binux/g' "$f"; fi
-done
-( cd "$ISO_DIR" && find . -type f ! -name md5sum.txt ! -name boot.catalog -print0 | xargs -0 md5sum > md5sum.txt )
-
-echo "==> [7/7] Building the bootable ISO"
-BOOT_ARGS="$(xorriso -indev "$WORK/base.iso" -report_el_torito as_mkisofs 2>/dev/null | grep -v -e '^-V ' -e '^--modification-date' | tr '\n' ' ')"
-echo "    boot args: $BOOT_ARGS"
-eval "xorriso -as mkisofs -r -iso-level 3 -V 'Binux' -o '$OUT/Binux.iso' $BOOT_ARGS '$ISO_DIR'"
-( cd "$OUT" && sha256sum Binux.iso > Binux.iso.sha256 )
-chmod -R a+r "$OUT"
-ls -lh "$OUT"
-echo "Done."
+      - name: Publish GitHub Release (optional)
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" out
+          cd out
+          split -b 1900M -d Binux.iso Binux.iso.part
+          gh release create "binux-${{ github.run_number }}" Binux.iso.part* Binux.iso.sha256 \
+            --title "Binux build ${{ github.run_number }}" \
+            --notes "Download every .partNN file, join them into Binux.iso (Windows: copy /b Binux.iso.part00+Binux.iso.part01+Binux.iso.part02 Binux.iso | Linux/Mac: cat Binux.iso.part* > Binux.iso), then flash with balenaEtcher."
