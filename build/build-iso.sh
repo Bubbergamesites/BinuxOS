@@ -17,9 +17,29 @@ cd "$WORK"
 cleanup() {
   set +e
   for m in run dev/pts dev sys proc; do umount -lf "$CH/$m" 2>/dev/null; done
+  umount -R -l "$WORK/ov" 2>/dev/null
   umount -lf "$WORK/mnt" 2>/dev/null
 }
 trap cleanup EXIT
+
+# Compiles the Binux setup screen inside a temporary overlay of the system, then copies only the program back.
+rebrand_setup_screen() {
+  local OV="$WORK/ov"
+  [ -x "$CH/usr/bin/kubuntu-installer-prompt" ] || { echo "ERROR: setup screen program not found"; exit 1; }
+  mkdir -p "$OV" "$WORK/ov-upper" "$WORK/ov-work"
+  mount -t overlay overlay -o "lowerdir=$CH,upperdir=$WORK/ov-upper,workdir=$WORK/ov-work" "$OV"
+  mount --bind /dev "$OV/dev"
+  mount -t devpts devpts "$OV/dev/pts"
+  mount -t proc proc "$OV/proc"
+  mount -t tmpfs tmpfs "$OV/run"
+  rm -f "$OV/etc/resolv.conf"; echo 'nameserver 1.1.1.1' > "$OV/etc/resolv.conf"
+  cp -r "$ROOT/assets/prompt" "$OV/tmp/binux-prompt"
+  cp "$ROOT/build/rebuild-prompt.sh" "$OV/tmp/"
+  chroot "$OV" /bin/bash /tmp/rebuild-prompt.sh
+  install -m755 "$OV/tmp/src/out/kubuntu-installer-prompt" "$CH/usr/bin/kubuntu-installer-prompt"
+  umount -R -l "$OV"
+  rm -rf "$OV" "$WORK/ov-upper" "$WORK/ov-work"
+}
 
 # Puts the Binux Plymouth theme inside the live ISO's initrd so the boot animation shows on the USB too.
 # Works on a copy and only replaces casper/initrd after the new one passes a check.
@@ -34,6 +54,12 @@ patch_live_initrd() {
   mkdir -p "$M/usr/share/plymouth/themes/binux" "$M/etc/plymouth"
   cp "$ROOT/assets/plymouth/binux.plymouth" "$ROOT/assets/plymouth/binux.script" "$ROOT/assets/plymouth/bubber.png" \
      "$M/usr/share/plymouth/themes/binux/" || return 1
+  echo "    boot themes found in the original initrd:"; ls "$M/usr/share/plymouth/themes"
+  # whichever graphical theme Plymouth picks, make it run the Binux one
+  for t in "$M"/usr/share/plymouth/themes/*/*.plymouth; do
+    case "$t" in */binux/*|*text*|*details*) continue ;; esac
+    cp --remove-destination "$ROOT/assets/plymouth/binux.plymouth" "$t"
+  done
   ln -sfn binux/binux.plymouth "$M/usr/share/plymouth/themes/default.plymouth"
   printf '[Daemon]\nTheme=binux\nShowDelay=0\n' > "$M/etc/plymouth/plymouthd.conf"
 
@@ -118,8 +144,11 @@ mv "$CH/etc/resolv.conf.binux-bak" "$CH/etc/resolv.conf" 2>/dev/null || ln -sf .
 rm -rf "$CH"/var/lib/apt/lists/* "$CH"/var/cache/apt/archives/*.deb
 for m in run dev/pts dev sys proc; do umount -lf "$CH/$m"; done
 
+echo "==> Rebranding the setup screen"
+rebrand_setup_screen
+
 if [ "${PATCH_LIVE_SPLASH:-true}" = "true" ]; then
-  patch_live_initrd || echo "WARN: live boot animation patch failed; keeping the original initrd"
+  patch_live_initrd || echo "::warning::live boot animation patch FAILED, so the USB still shows the Kubuntu boot screen (search this log for 'initrd')"
 fi
 
 echo "==> [5/7] Compressing the system image (slowest step, 15-40 min)"

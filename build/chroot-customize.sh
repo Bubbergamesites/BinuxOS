@@ -88,9 +88,15 @@ echo "--- installer branding (best effort)"
       case "$f" in *.png) cp $A/bubber-256.png "$d/$f" ;; esac
     done
     cp $A/bubber-256.png "$d/binux-logo.png"
-    api="$(grep -E '^\s*slideshowAPI:' "$d/branding.desc" | head -n1 | sed -E 's/^[^:]*:\s*//' || true)"
+    # the big picture on the installer's first page
+    cp $A/calamares/welcome.png "$d/welcome.png"
+    [ -f "$d/welcome-oem.png" ] && cp $A/calamares/welcome.png "$d/welcome-oem.png"
+    # swap the Kubuntu slideshow for ours (ours needs slideshow API 2)
     show="$(grep -E '^\s*slideshow:' "$d/branding.desc" | head -n1 | sed -E 's/^[^:]*:\s*"?([^"]*)"?.*/\1/' || true)"
-    if [ "$api" = "2" ] && [ -n "$show" ]; then cp $A/calamares/show.qml "$d/$show"; fi
+    if [ -n "$show" ]; then
+      cp $A/calamares/show.qml "$d/$show"
+      sed -i -E 's/^(\s*slideshowAPI:\s*).*/\12/' "$d/branding.desc"
+    fi
   done
 ) || echo "WARN: installer branding skipped"
 
