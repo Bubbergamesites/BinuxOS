@@ -2,8 +2,9 @@
 # Turns .deb files into a ready-to-host apt repository.
 # Usage: build/make-apt-repo.sh DEB_DIR SITE_DIR      (env: BINUX_SIGN_DIR from prepare-signing.sh, APT_GPG_PASSPHRASE optional)
 set -euo pipefail
-DEBS="${1:?usage: make-apt-repo.sh DEB_DIR SITE_DIR}"
-SITE="${2:?}"
+DEBS="$(cd "${1:?usage: make-apt-repo.sh DEB_DIR SITE_DIR}" && pwd)"
+mkdir -p "${2:?}"
+SITE="$(cd "$2" && pwd)"   # full path, because the script changes folder below
 APT="$SITE/apt"
 mkdir -p "$APT/pool/main" "$APT/dists/stable/main/binary-amd64"
 cp "$DEBS"/*.deb "$APT/pool/main/"
