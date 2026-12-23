@@ -134,8 +134,10 @@ mv "$CH/etc/resolv.conf" "$CH/etc/resolv.conf.binux-bak" 2>/dev/null || true
 printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$CH/etc/resolv.conf"
 printf '#!/bin/sh\nexit 101\n' > "$CH/usr/sbin/policy-rc.d"; chmod +x "$CH/usr/sbin/policy-rc.d"
 
-rm -rf "$CH/tmp/binux-assets"
-cp -r "$ROOT/assets" "$CH/tmp/binux-assets"
+# the Binux package: the same file that is published as an update later
+mkdir -p "$WORK/debs"
+bash "$ROOT/build/make-deb.sh" "$WORK/debs"
+cp "$WORK"/debs/binux-desktop_*_all.deb "$CH/tmp/binux-desktop.deb"
 cp "$ROOT/build/chroot-customize.sh" "$CH/tmp/chroot-customize.sh"
 chroot "$CH" /bin/bash /tmp/chroot-customize.sh
 

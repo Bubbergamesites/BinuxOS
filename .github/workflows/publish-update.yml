@@ -1,0 +1,72 @@
+name: Publish Binux update
+
+# Every time you change files in assets/ or package/ (or press Run workflow), this builds a new
+# binux-desktop package and puts it on your update server. Binux machines pick it up automatically.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "assets/**"
+      - "package/**"
+      - "build/make-deb.sh"
+      - "build/make-apt-repo.sh"
+      - "build/prepare-signing.sh"
+      - ".github/workflows/publish-update.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils dpkg-dev gnupg
+
+      - name: Signing key (optional)
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          bash build/prepare-signing.sh "$RUNNER_TEMP/sign"
+          if [ -s "$RUNNER_TEMP/sign/binux-archive.gpg" ]; then
+            echo "BINUX_PUBKEY=$RUNNER_TEMP/sign/binux-archive.gpg" >> "$GITHUB_ENV"
+            echo "BINUX_SIGN_DIR=$RUNNER_TEMP/sign" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the update package and repository
+        env:
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"; REPO="${GITHUB_REPOSITORY#*/}"
+          export BINUX_REPO_URL="https://${OWNER}.github.io/${REPO}/apt"
+          mkdir -p "$RUNNER_TEMP/debs" site
+          bash build/make-deb.sh "$RUNNER_TEMP/debs"
+          bash build/make-apt-repo.sh "$RUNNER_TEMP/debs" site
+          find site -type f | sort
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

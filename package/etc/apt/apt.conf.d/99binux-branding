@@ -1,0 +1,2 @@
+// Re-apply the Binux branding after every package change, so Ubuntu/KDE updates can't undo it.
+DPkg::Post-Invoke { "if [ -x /usr/lib/binux/apply-branding ]; then /usr/lib/binux/apply-branding --quiet || true; fi"; };

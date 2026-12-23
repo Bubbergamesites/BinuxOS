@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Update Binux
+Comment=Get the latest Binux and system updates
+Exec=konsole -e binux-update
+Icon=system-software-update
+Categories=System;

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Updates Binux and everything else on the system.
+if [ "$(id -u)" -ne 0 ]; then exec sudo "$0" "$@"; fi
+echo "Binux version: $(cat /usr/share/binux/version 2>/dev/null || echo unknown)"
+apt-get update && apt-get -y dist-upgrade
+echo
+echo "Binux version now: $(cat /usr/share/binux/version 2>/dev/null || echo unknown)"
+echo "Done. Press Enter to close."; read _

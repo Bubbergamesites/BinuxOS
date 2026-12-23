@@ -1,0 +1,11 @@
+Package: binux-desktop
+Version: @VERSION@
+Section: misc
+Priority: optional
+Architecture: all
+Maintainer: Binux <noreply@users.noreply.github.com>
+Recommends: fonts-inter, papirus-icon-theme
+Description: Binux look, branding and update channel
+ Installs the Binux theme, wallpapers, logo and app names, and keeps them
+ up to date from the Binux update repository. Installing a newer version of
+ this package is how Binux gets remote updates.

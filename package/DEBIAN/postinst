@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+case "$1" in
+  configure)
+    mkdir -p /var/lib/binux
+    # the update channel itself is kept up to date by this package
+    if [ -f /usr/share/binux/binux.sources ]; then
+      install -Dm644 /usr/share/binux/binux.sources /etc/apt/sources.list.d/binux.sources
+    fi
+    if [ -f /usr/share/binux/binux-archive.gpg ]; then
+      install -Dm644 /usr/share/binux/binux-archive.gpg /usr/share/keyrings/binux-archive.gpg
+    fi
+    /usr/lib/binux/apply-branding --quiet || true
+    # rebuild the boot files only when the boot animation actually changed
+    SUM="$(cat /usr/share/binux/assets/plymouth/* 2>/dev/null | sha256sum | cut -d' ' -f1)"
+    if [ "$SUM" != "$(cat /var/lib/binux/plymouth.sum 2>/dev/null || true)" ]; then
+      if command -v update-initramfs >/dev/null 2>&1 && ls /boot/vmlinuz-* >/dev/null 2>&1; then
+        update-initramfs -u || true
+      fi
+      echo "$SUM" > /var/lib/binux/plymouth.sum
+    fi
+    ;;
+esac
+exit 0

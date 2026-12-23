@@ -38,6 +38,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y squashfs-tools xorriso rsync zstd cpio initramfs-tools-core
 
+      - name: Prepare the update channel (address and optional signing key)
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"; REPO="${GITHUB_REPOSITORY#*/}"
+          echo "BINUX_REPO_URL=https://${OWNER}.github.io/${REPO}/apt" >> "$GITHUB_ENV"
+          bash build/prepare-signing.sh "$RUNNER_TEMP/sign"
+          if [ -s "$RUNNER_TEMP/sign/binux-archive.gpg" ]; then echo "BINUX_PUBKEY=$RUNNER_TEMP/sign/binux-archive.gpg" >> "$GITHUB_ENV"; fi
+
       - name: Build Binux.iso
         env:
           KUBUNTU_RELEASE: ${{ inputs.kubuntu_release }}

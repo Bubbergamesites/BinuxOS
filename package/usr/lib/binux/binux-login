@@ -1,0 +1,31 @@
+#!/bin/bash
+# Runs at every login: one-time setup for a new user, then any new per-user update scripts.
+call() { gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript "$1"; }
+READY=0
+for i in $(seq 1 40); do
+  if call 'print(1)' >/dev/null 2>&1; then READY=1; break; fi
+  sleep 2
+done
+export BINUX_PLASMA_READY=$READY
+mkdir -p "$HOME/.config"
+
+FLAG="$HOME/.config/binux-firstrun-done"
+if [ ! -e "$FLAG" ] && [ "$READY" = 1 ]; then
+  sleep 3
+  command -v plasma-apply-colorscheme >/dev/null && plasma-apply-colorscheme Binux
+  WALL=/usr/share/wallpapers/Binux/contents/images/3840x2160.jpg
+  command -v plasma-apply-wallpaperimage >/dev/null && plasma-apply-wallpaperimage "$WALL"
+  JS='var all = panels(); for (var i = 0; i < all.length; i++) { var p = all[i]; try { p.floating = true; } catch (e) {} try { p.currentConfigGroup = ["General"]; p.writeConfig("panelOpacity", 2); p.reloadConfig(); } catch (e) {} var ws = p.widgets(); for (var j = 0; j < ws.length; j++) { var w = ws[j]; if (w.type.indexOf("org.kde.plasma.kickoff") === 0 || w.type.indexOf("org.kde.plasma.kicker") === 0 || w.type.indexOf("org.kde.plasma.kickerdash") === 0) { w.currentConfigGroup = ["General"]; w.writeConfig("icon", "binux"); w.reloadConfig(); } } }'
+  call "$JS" >/dev/null 2>&1
+  touch "$FLAG"
+fi
+
+DONE="$HOME/.config/binux-migrations-done"
+touch "$DONE"
+for m in /usr/lib/binux/migrations.d/*.sh; do
+  [ -e "$m" ] || continue
+  n="$(basename "$m")"
+  grep -qxF "$n" "$DONE" && continue
+  if bash "$m"; then echo "$n" >> "$DONE"; fi
+done
+exit 0

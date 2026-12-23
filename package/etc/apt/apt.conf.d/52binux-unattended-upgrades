@@ -1,0 +1,2 @@
+// Let Ubuntu's automatic updater also install Binux updates.
+Unattended-Upgrade::Allowed-Origins { "Binux:stable"; };

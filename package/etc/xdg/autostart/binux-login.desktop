@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Binux login tasks
+Exec=/usr/lib/binux/binux-login
+OnlyShowIn=KDE;
+NoDisplay=true
