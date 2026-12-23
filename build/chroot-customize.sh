@@ -32,18 +32,19 @@ mkdir -p $W/contents/images
 cp $A/wallpaper/3840x2160.jpg $A/wallpaper/1920x1080.jpg $W/contents/images/
 install -Dm644 $A/wallpaper/preview.jpg $W/contents/screenshot.jpg
 cat > $W/metadata.json <<'JSON'
-{"KPlugin": {"Id": "Binux", "Name": "Binux", "Authors": [{"Name": "Binux"}], "License": "CC-BY-SA-4.0"}}
+{"KPackageStructure": "Wallpaper/Images", "KPlugin": {"Id": "Binux", "Name": "Binux", "Authors": [{"Name": "Binux"}], "License": "CC-BY-SA-4.0"}}
 JSON
 
-echo "--- colours, fonts, glass effects (system-wide defaults)"
+echo "--- colours, fonts, glass effects (dark by default, system-wide and for every new user)"
 install -Dm644 $A/Binux.colors /usr/share/color-schemes/Binux.colors
-cp $A/Binux.colors /etc/xdg/kdeglobals
+BK=/tmp/binux-kdeglobals
+cp $A/Binux.colors $BK
 if dpkg -s fonts-inter >/dev/null 2>&1; then
-  sed -i '/^\[General\]/a font=Inter,10,-1,5,50,0,0,0,0,0\nmenuFont=Inter,10,-1,5,50,0,0,0,0,0\ntoolBarFont=Inter,9,-1,5,50,0,0,0,0,0' /etc/xdg/kdeglobals
+  sed -i '/^\[General\]/a font=Inter,10,-1,5,50,0,0,0,0,0\nmenuFont=Inter,10,-1,5,50,0,0,0,0,0\ntoolBarFont=Inter,9,-1,5,50,0,0,0,0,0' $BK
 fi
-printf '\n[KDE]\nwidgetStyle=Breeze\n' >> /etc/xdg/kdeglobals
-if [ -d /usr/share/icons/Papirus-Dark ]; then printf '\n[Icons]\nTheme=Papirus-Dark\n' >> /etc/xdg/kdeglobals; fi
-cat >> /etc/xdg/kwinrc <<'KWIN'
+printf '\n[KDE]\nwidgetStyle=Breeze\n' >> $BK
+if [ -d /usr/share/icons/Papirus-Dark ]; then printf '\n[Icons]\nTheme=Papirus-Dark\n' >> $BK; fi
+cat > /tmp/binux-kwinrc <<'KWIN'
 
 [Plugins]
 blurEnabled=true
@@ -54,6 +55,29 @@ slidingpopupsEnabled=true
 BlurStrength=8
 NoiseStrength=3
 KWIN
+mkdir -p /etc/skel/.config
+# appended last, so our values win over anything Kubuntu already set (its default look is light)
+for dir in /etc/xdg /etc/skel/.config; do
+  touch $dir/kdeglobals $dir/kwinrc $dir/plasmarc
+  { echo; cat $BK; } >> $dir/kdeglobals
+  cat /tmp/binux-kwinrc >> $dir/kwinrc
+  printf '\n[Theme]\nname=breeze-dark\n' >> $dir/plasmarc
+done
+rm -f $BK /tmp/binux-kwinrc
+
+echo "--- dark mode for GTK apps (Firefox, GIMP, ...)"
+mkdir -p /etc/skel/.config/gtk-3.0 /etc/skel/.config/gtk-4.0
+printf '[Settings]\ngtk-application-prefer-dark-theme=true\ngtk-theme-name=Breeze-Dark\ngtk-icon-theme-name=Papirus-Dark\n' > /etc/skel/.config/gtk-3.0/settings.ini
+printf '[Settings]\ngtk-application-prefer-dark-theme=true\ngtk-icon-theme-name=Papirus-Dark\n' > /etc/skel/.config/gtk-4.0/settings.ini
+printf 'gtk-theme-name="Breeze-Dark"\ngtk-icon-theme-name="Papirus-Dark"\n' > /etc/skel/.gtkrc-2.0
+
+echo "--- user profile picture (Bubber)"
+install -Dm644 $A/face.png /etc/skel/.face.icon
+install -Dm644 $A/face.png /etc/skel/.face
+install -Dm644 $A/face.png /usr/share/sddm/faces/.face.icon
+
+echo "--- name shown on the text console"
+sed -i 's/Ubuntu/Binux/g' /etc/issue /etc/issue.net 2>/dev/null || true
 
 echo "--- Konsole (translucent, blurred, purple)"
 install -Dm644 $A/Binux.colorscheme /usr/share/konsole/Binux.colorscheme
@@ -95,7 +119,11 @@ echo "--- installer branding (best effort)"
     show="$(grep -E '^\s*slideshow:' "$d/branding.desc" | head -n1 | sed -E 's/^[^:]*:\s*"?([^"]*)"?.*/\1/' || true)"
     if [ -n "$show" ]; then
       cp $A/calamares/show.qml "$d/$show"
-      sed -i -E 's/^(\s*slideshowAPI:\s*).*/\12/' "$d/branding.desc"
+      if grep -qE '^\s*slideshowAPI:' "$d/branding.desc"; then
+        sed -i -E 's/^(\s*slideshowAPI:\s*).*/\12/' "$d/branding.desc"
+      else
+        echo 'slideshowAPI: 2' >> "$d/branding.desc"
+      fi
     fi
   done
 ) || echo "WARN: installer branding skipped"
@@ -107,6 +135,52 @@ echo "--- installer launcher name and icon"
     if grep -qiE '^Exec=.*(calamares|ubiquity|install)' "$f"; then sed -i 's/^Icon=.*/Icon=binux/' "$f"; fi
   done
 ) || echo "WARN: launcher rename skipped"
+
+echo "--- app names without the K (menu and launchers)"
+rename_app() {
+  local f="/usr/share/applications/$1.desktop"
+  [ -f "$f" ] || return 0
+  # only the main [Desktop Entry] group: first Name= becomes the new name, translated Name[xx]= lines are dropped
+  awk -v new="$2" 'BEGIN{g=0;done=0} /^\[/{g=($0=="[Desktop Entry]")} g && /^Name(\[[^]]*\])?=/{ if(!done){print "Name=" new; done=1}; next } {print}' "$f" > "$f.tmp" && mv -f "$f.tmp" "$f"
+  chmod 644 "$f"
+}
+rename_app org.kde.konsole "Terminal"
+rename_app org.kde.kate "Text Editor"
+rename_app org.kde.kwrite "Notepad"
+rename_app org.kde.kcalc "Calculator"
+rename_app org.kde.kmenuedit "Menu Editor"
+rename_app org.kde.kinfocenter "System Info"
+rename_app org.kde.kdeconnect.app "Phone Connect"
+rename_app org.kde.kdeconnect-settings "Phone Connect Settings"
+rename_app org.kde.kdeconnect.sms "Phone Messages"
+rename_app org.kde.partitionmanager "Partition Manager"
+rename_app org.kde.krfb "Desktop Sharing"
+rename_app org.kde.krdc "Remote Desktop"
+rename_app org.kde.ksystemlog "System Log"
+rename_app org.kde.kcharselect "Character Map"
+rename_app org.kde.kfind "Find Files"
+rename_app org.kde.kdf "Disk Space"
+rename_app org.kde.kolourpaint "Paint"
+rename_app org.kde.kruler "Screen Ruler"
+rename_app org.kde.kcolorchooser "Color Picker"
+rename_app org.kde.kget "Download Manager"
+rename_app org.kde.ktorrent "Torrents"
+rename_app org.kde.kmousetool "Mouse Click Helper"
+rename_app org.kde.kontact "Mail and Calendar"
+rename_app org.kde.korganizer "Calendar"
+rename_app org.kde.kmail2 "Mail"
+rename_app org.kde.kaddressbook "Contacts"
+rename_app org.kde.knotes "Sticky Notes"
+rename_app org.kde.kdenlive "Video Editor"
+rename_app org.kde.kleopatra "Certificates and Keys"
+rename_app org.kde.kwalletmanager5 "Password Wallet"
+rename_app org.kde.kwalletmanager "Password Wallet"
+rename_app org.kde.kmahjongg "Mahjong"
+rename_app org.kde.kpat "Solitaire"
+rename_app org.kde.ksudoku "Sudoku"
+rename_app org.kde.kmines "Minesweeper"
+echo "    app names that still start with K (send me this list if any look wrong):"
+grep -h '^Name=K[A-Za-z]' /usr/share/applications/*.desktop 2>/dev/null | sort -u || true
 
 echo "--- start button icon (replace every 'start here' icon)"
 (
@@ -138,8 +212,14 @@ cat > /usr/local/bin/binux-firstrun <<'FIRSTRUN'
 FLAG="$HOME/.config/binux-firstrun-done"
 [ -e "$FLAG" ] && exit 0
 call() { gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript "$1"; }
-for i in $(seq 1 40); do call 'print(1)' >/dev/null 2>&1 && break; sleep 2; done
+READY=0
+for i in $(seq 1 40); do
+  if call 'print(1)' >/dev/null 2>&1; then READY=1; break; fi
+  sleep 2
+done
+[ "$READY" = 1 ] || exit 0
 sleep 3
+command -v plasma-apply-colorscheme >/dev/null && plasma-apply-colorscheme Binux
 WALL=/usr/share/wallpapers/Binux/contents/images/3840x2160.jpg
 command -v plasma-apply-wallpaperimage >/dev/null && plasma-apply-wallpaperimage "$WALL"
 JS='var all = panels(); for (var i = 0; i < all.length; i++) { var p = all[i]; try { p.floating = true; } catch (e) {} try { p.currentConfigGroup = ["General"]; p.writeConfig("panelOpacity", 2); p.reloadConfig(); } catch (e) {} var ws = p.widgets(); for (var j = 0; j < ws.length; j++) { var w = ws[j]; if (w.type.indexOf("org.kde.plasma.kickoff") === 0 || w.type.indexOf("org.kde.plasma.kicker") === 0 || w.type.indexOf("org.kde.plasma.kickerdash") === 0) { w.currentConfigGroup = ["General"]; w.writeConfig("icon", "binux"); w.reloadConfig(); } } }'

@@ -25,20 +25,27 @@ trap cleanup EXIT
 # Compiles the Binux setup screen inside a temporary overlay of the system, then copies only the program back.
 rebrand_setup_screen() {
   local OV="$WORK/ov"
-  [ -x "$CH/usr/bin/kubuntu-installer-prompt" ] || { echo "ERROR: setup screen program not found"; exit 1; }
-  mkdir -p "$OV" "$WORK/ov-upper" "$WORK/ov-work"
-  mount -t overlay overlay -o "lowerdir=$CH,upperdir=$WORK/ov-upper,workdir=$WORK/ov-work" "$OV"
-  mount --bind /dev "$OV/dev"
-  mount -t devpts devpts "$OV/dev/pts"
-  mount -t proc proc "$OV/proc"
-  mount -t tmpfs tmpfs "$OV/run"
+  if [ ! -x "$CH/usr/bin/kubuntu-installer-prompt" ]; then
+    echo "::warning::setup screen program not found in this release; leaving it as is"; return 0
+  fi
+  mkdir -p "$OV" "$WORK/ov-upper" "$WORK/ov-work" || return 1
+  mount -t overlay overlay -o "lowerdir=$CH,upperdir=$WORK/ov-upper,workdir=$WORK/ov-work" "$OV" || return 1
+  mount --bind /dev "$OV/dev" && mount -t devpts devpts "$OV/dev/pts" && mount -t proc proc "$OV/proc" \
+    && mount -t tmpfs tmpfs "$OV/run" || { umount -R -l "$OV" 2>/dev/null; return 1; }
   rm -f "$OV/etc/resolv.conf"; echo 'nameserver 1.1.1.1' > "$OV/etc/resolv.conf"
-  cp -r "$ROOT/assets/prompt" "$OV/tmp/binux-prompt"
-  cp "$ROOT/build/rebuild-prompt.sh" "$OV/tmp/"
-  chroot "$OV" /bin/bash /tmp/rebuild-prompt.sh
-  install -m755 "$OV/tmp/src/out/kubuntu-installer-prompt" "$CH/usr/bin/kubuntu-installer-prompt"
-  umount -R -l "$OV"
+  mkdir -p "$OV/tmp"
+  cp -r "$ROOT/assets/prompt" "$OV/tmp/binux-prompt" && cp "$ROOT/build/rebuild-prompt.sh" "$OV/tmp/" || { umount -R -l "$OV" 2>/dev/null; return 1; }
+  if chroot "$OV" /bin/bash /tmp/rebuild-prompt.sh && [ -x "$OV/tmp/src/out/kubuntu-installer-prompt" ]; then
+    install -m755 "$OV/tmp/src/out/kubuntu-installer-prompt" "$CH/usr/bin/kubuntu-installer-prompt"
+    echo "    setup screen rebuilt"
+    local rc=0
+  else
+    echo "::warning::could not rebuild the setup screen; it will still say Kubuntu"
+    local rc=1
+  fi
+  umount -R -l "$OV" 2>/dev/null
   rm -rf "$OV" "$WORK/ov-upper" "$WORK/ov-work"
+  return $rc
 }
 
 # Puts the Binux Plymouth theme inside the live ISO's initrd so the boot animation shows on the USB too.
@@ -145,7 +152,7 @@ rm -rf "$CH"/var/lib/apt/lists/* "$CH"/var/cache/apt/archives/*.deb
 for m in run dev/pts dev sys proc; do umount -lf "$CH/$m"; done
 
 echo "==> Rebranding the setup screen"
-rebrand_setup_screen
+rebrand_setup_screen || echo "WARN: setup screen rebrand failed (see warning above); continuing"
 
 if [ "${PATCH_LIVE_SPLASH:-true}" = "true" ]; then
   patch_live_initrd || echo "::warning::live boot animation patch FAILED, so the USB still shows the Kubuntu boot screen (search this log for 'initrd')"

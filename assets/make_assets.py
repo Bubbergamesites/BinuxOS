@@ -59,4 +59,14 @@ os.makedirs(os.path.join(here, "wallpaper"), exist_ok=True)
 img.save(os.path.join(here, "wallpaper", "3840x2160.jpg"), quality=90)
 img.resize((1920, 1080), Image.LANCZOS).save(os.path.join(here, "wallpaper", "1920x1080.jpg"), quality=90)
 img.resize((480, 270), Image.LANCZOS).save(os.path.join(here, "wallpaper", "preview.jpg"), quality=85)
+# User profile picture: Bubber on a dark purple disc-friendly square
+face = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+fd = ImageDraw.Draw(face)
+for r in range(128, 0, -1):
+    t = r / 128
+    c = (int(26 + 40 * (1 - t)), int(14 + 20 * (1 - t)), int(48 + 70 * (1 - t)), 255)
+    fd.ellipse((128 - r, 128 - r, 128 + r, 128 + r), fill=c)
+fb = square(bub, 256, 0.20)
+face.alpha_composite(fb)
+face.save(os.path.join(here, "face.png"))
 print("done")
