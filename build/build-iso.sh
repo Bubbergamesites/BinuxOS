@@ -170,6 +170,10 @@ echo "==> [6/7] Renaming Kubuntu to Binux in the boot menu"
 for f in "$ISO_DIR/boot/grub/grub.cfg" "$ISO_DIR/boot/grub/loopback.cfg" "$ISO_DIR/.disk/info"; do
   if [ -f "$f" ]; then sed -i 's/Kubuntu/Binux/g' "$f"; fi
 done
+# Save files by default on a USB stick: on first boot the live system makes a "writable"
+# partition in the stick's free space. Placed before "---" so installed PCs don't inherit it.
+sed -i -E '/^[[:space:]]*linux(efi)?[[:space:]].*vmlinuz/ { / persistent( |$)/! s#(vmlinuz)#\1 persistent# }' "$ISO_DIR/boot/grub/grub.cfg"
+grep -qE 'vmlinuz persistent' "$ISO_DIR/boot/grub/grub.cfg" || { echo "ERROR: couldn't turn on persistence in grub.cfg"; exit 1; }
 ( cd "$ISO_DIR" && find . -type f ! -name md5sum.txt ! -name boot.catalog -print0 | xargs -0 md5sum > md5sum.txt )
 
 echo "==> [7/7] Building the bootable ISO"
