@@ -4,6 +4,7 @@ Section: misc
 Priority: optional
 Architecture: all
 Maintainer: Binux <noreply@users.noreply.github.com>
+Depends: chocolate-doom, doom-wad-shareware
 Recommends: fonts-inter, papirus-icon-theme
 Description: Binux look, branding and update channel
  Installs the Binux theme, wallpapers, logo and app names, and keeps them
