@@ -1,0 +1,11 @@
+[Unit]
+Description=Binux: set up file persistence on the USB stick (first live boot only)
+ConditionKernelCommandLine=boot=casper
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/binux/setup-persistence
+
+[Install]
+WantedBy=multi-user.target

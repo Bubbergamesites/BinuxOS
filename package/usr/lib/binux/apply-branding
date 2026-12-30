@@ -223,7 +223,34 @@ splash() {
   cp /etc/xdg/ksplashrc /etc/skel/.config/ksplashrc
 }
 
-for step in os_release icons wallpaper colours gtk_dark faces konsole sddm plymouth_theme grub_name installer_branding launchers start_icons app_names splash; do
+mask_unit() {
+  local u="$1"
+  [ -e "/etc/systemd/system/$u" ] && [ ! -L "/etc/systemd/system/$u" ] && return 0   # someone made their own, leave it
+  ln -sf /dev/null "/etc/systemd/system/$u"
+}
+
+privacy() {
+  # no phoning home / reports / news
+  local u
+  for u in whoopsie.service apport.service apport-autoreport.timer apport-autoreport.path motd-news.timer motd-news.service \
+           apt-news.service esm-cache.service ua-timer.timer ubuntu-advantage.service; do
+    mask_unit "$u"
+  done
+  [ -f /etc/default/motd-news ]  && sed -i 's/^ENABLED=.*/ENABLED=0/' /etc/default/motd-news
+  [ -f /etc/default/apport ]     && sed -i 's/^enabled=.*/enabled=0/' /etc/default/apport
+  [ -f /etc/popularity-contest.conf ] && sed -i 's/^PARTICIPATE=.*/PARTICIPATE="no"/' /etc/popularity-contest.conf
+  [ -f /etc/ubuntu-advantage/uaclient.conf ] && sed -i 's/^\(\s*apt_news:\s*\).*/\1false/' /etc/ubuntu-advantage/uaclient.conf
+  # KDE: no usage feedback, no file indexer (also makes slow computers faster)
+  printf '[Basic Settings]\nIndexing-Enabled=false\n' | put_block /etc/xdg/baloofilerc baloo
+  printf '[Global]\nFeedbackLevel=0\n' | put_block /etc/xdg/PlasmaUserFeedback feedback
+  mkdir -p /etc/skel/.config
+  printf '[Global]\nFeedbackLevel=0\n' | put_block /etc/skel/.config/PlasmaUserFeedback feedback
+  # make the kernel settings take effect now (they also load at every boot)
+  sysctl -q -p /usr/lib/sysctl.d/60-binux-privacy.conf 2>/dev/null
+  return 0
+}
+
+for step in os_release privacy icons wallpaper colours gtk_dark faces konsole sddm plymouth_theme grub_name installer_branding launchers start_icons app_names splash; do
   "$step" || echo "binux: step $step had a problem" >&2
 done
 echo "binux: branding applied (version $(cat /usr/share/binux/version 2>/dev/null))"

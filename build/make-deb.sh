@@ -38,7 +38,9 @@ if [ -n "${BINUX_REPO_URL:-}" ]; then
 fi
 
 find "$STAGE" -type d -exec chmod 755 {} +
-chmod 755 "$STAGE/DEBIAN/postinst" "$STAGE/usr/lib/binux/apply-branding" "$STAGE/usr/lib/binux/binux-login" "$STAGE/usr/bin/binux-update"
+# uploading through GitHub's website drops the "executable" flag, so set it here
+chmod 755 "$STAGE/DEBIAN/postinst"
+find "$STAGE/usr/lib/binux" "$STAGE/usr/bin" -maxdepth 1 -type f -exec chmod 755 {} +
 mkdir -p "$OUT"
 dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$OUT/binux-desktop_${VERSION}_all.deb" >/dev/null
 echo "built $OUT/binux-desktop_${VERSION}_all.deb"

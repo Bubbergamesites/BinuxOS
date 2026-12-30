@@ -7,33 +7,25 @@ echo "--- extra packages"
 apt-get update || echo "WARN: apt update failed"
 apt-get install -y --no-install-recommends fonts-inter papirus-icon-theme || echo "WARN: could not install fonts/icons"
 
+echo "--- privacy and USB-persistence tools"
+for pkg in gdisk exfatprogs torbrowser-launcher keepassxc mat2 ufw; do
+  apt-get install -y --no-install-recommends "$pkg" || echo "WARN: could not install $pkg"
+done
+
+echo "--- remove crash reporters and usage statistics"
+for pkg in whoopsie apport apport-gtk apport-symptoms popularity-contest ubuntu-report kubuntu-notification-helper; do
+  if dpkg -s "$pkg" >/dev/null 2>&1; then apt-get purge -y "$pkg" || echo "WARN: could not remove $pkg"; fi
+done
+
+echo "--- firewall: block everything coming in"
+if [ -f /etc/ufw/ufw.conf ]; then
+  sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+  mkdir -p /etc/systemd/system/multi-user.target.wants
+  ln -sf /usr/lib/systemd/system/ufw.service /etc/systemd/system/multi-user.target.wants/ufw.service
+fi
+
 echo "--- Binux package (theme, branding, update channel)"
 apt-get install -y --no-install-recommends /tmp/binux-desktop.deb
-
-echo "--- live USB password"
-# Runs only when booted from the USB (the installer's own password choice is never touched).
-cat > /usr/local/sbin/binux-live-password <<'PW'
-#!/bin/sh
-# the live user is the only account with a home folder under /home
-awk -F: '$3>=999 && $3<60000 && $6 ~ /^\/home\// {print $1}' /etc/passwd | while read -r u; do
-  echo "$u:binux" | chpasswd
-done
-PW
-chmod 755 /usr/local/sbin/binux-live-password
-cat > /etc/systemd/system/binux-live-password.service <<'UNIT'
-[Unit]
-Description=Set the Binux live USB password
-ConditionPathExists=/cdrom/casper/filesystem.squashfs
-Before=display-manager.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/binux-live-password
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-systemctl enable binux-live-password.service
 
 echo "--- boot files"
 update-initramfs -u -k all || true

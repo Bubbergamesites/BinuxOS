@@ -1,0 +1,21 @@
+BINUX PRIVACY - what is on by default
+=====================================
+Network
+  - DNS goes to Quad9 over an encrypted connection (falls back to plain DNS if a network blocks it).
+  - Wi-Fi hardware address is randomised on every connection; scanning uses random addresses too.
+  - Temporary IPv6 addresses; TCP timestamps off.
+  - No connectivity-check pings. (Captive-portal "log in" pages don't pop up by themselves: open any
+    http:// website, e.g. http://neverssl.com, to get the login page.)
+  - Firewall on: nothing can connect IN to your computer. (KDE "Phone Connect" needs an exception.)
+Phoning home
+  - Crash reporters, usage statistics, "message of the day" news and Ubuntu Pro adverts are off.
+  - KDE's usage feedback is off and the file indexer (Baloo) is off.
+Apps
+  - Tor Browser (first start downloads it), KeePassXC (passwords), MAT2 (strips hidden data from files).
+USB stick
+  - Files and settings are kept on the stick (your files in a Windows/Mac/Linux-readable BINUX-FILES partition).
+    Pick "Binux private session" in the boot menu to keep nothing.
+Honest limits
+  - Binux is not Tails: ordinary apps do not go through Tor. Use Tor Browser when you need anonymity.
+  - Your files on the USB stick are NOT encrypted. Anyone holding the stick can read them.
+  - Binux updates are downloaded from GitHub, which can see that your computer checked for updates.

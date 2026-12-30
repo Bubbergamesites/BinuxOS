@@ -170,10 +170,26 @@ echo "==> [6/7] Renaming Kubuntu to Binux in the boot menu"
 for f in "$ISO_DIR/boot/grub/grub.cfg" "$ISO_DIR/boot/grub/loopback.cfg" "$ISO_DIR/.disk/info"; do
   if [ -f "$f" ]; then sed -i 's/Kubuntu/Binux/g' "$f"; fi
 done
-# Save files by default on a USB stick: on first boot the live system makes a "writable"
-# partition in the stick's free space. Placed before "---" so installed PCs don't inherit it.
-sed -i -E '/^[[:space:]]*linux(efi)?[[:space:]].*vmlinuz/ { / persistent( |$)/! s#(vmlinuz)#\1 persistent# }' "$ISO_DIR/boot/grub/grub.cfg"
-grep -qE 'vmlinuz persistent' "$ISO_DIR/boot/grub/grub.cfg" || { echo "ERROR: couldn't turn on persistence in grub.cfg"; exit 1; }
+# Persistence: boot with "persistent" by default (it does nothing until the USB stick has a casper-rw
+# partition, which Binux creates by itself on first boot), plus a menu entry that saves nothing.
+python3 - "$ISO_DIR/boot/grub/grub.cfg" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+add = lambda t: re.sub(r'(/casper/vmlinuz)(?![^\n]*\bpersistent\b)', r'\1 persistent', t)
+m = re.search(r'menuentry\s+"Try or Install Binux"[^{]*\{.*?\n\}', s, re.S)
+if m:
+    orig = m.group(0)
+    private = orig.replace('"Try or Install Binux"', '"Binux private session (nothing is saved)"', 1)
+    private = re.sub(r'(--id\s+)(\S+)', r'\1\2-private', private)
+    s = add(s)
+    first = add(orig)
+    s = s.replace(first, first + "\n\n" + private, 1)
+else:
+    print("WARN: could not find the main boot entry; persistence not added to the boot menu")
+    s = add(s)
+open(p, 'w').write(s)
+PY
 ( cd "$ISO_DIR" && find . -type f ! -name md5sum.txt ! -name boot.catalog -print0 | xargs -0 md5sum > md5sum.txt )
 
 echo "==> [7/7] Building the bootable ISO"

@@ -1,0 +1,26 @@
+YOUR FILES ON THE BINUX USB STICK
+=================================
+The stick has two storage areas besides Binux itself:
+
+  BINUX-FILES  (exFAT)  Your Documents, Downloads, Pictures, Music and Videos.
+                        Windows, Mac and Linux can all open it: just plug the stick in.
+                        Inside Binux it is also in your home folder as "Binux Files".
+
+  casper-rw    (ext4)   Your settings and installed apps. Only Linux can read this one.
+
+Getting your files on another computer
+  1. Plug the stick in (don't boot from it).
+  2. Open the drive called BINUX-FILES. Your folders are there.
+  Windows may offer to "format" another drive from the stick. Always click CANCEL / "Cancel" - that is the
+  Linux-only area, and formatting it would erase your settings.
+  Eject the stick properly before pulling it out.
+
+Reading the settings area (casper-rw) - usually not needed
+  Linux:   plug in, open "casper-rw" in the file manager. Your home folder is under upper/home/<name>/ (you may need sudo).
+  Windows: needs a tool such as WSL2 ("wsl --mount \\.\PHYSICALDRIVE<n> --partition 3 --type ext4") or Linux Reader.
+  Mac:     needs extra software (e.g. macFUSE + ext4fuse), or a Linux virtual machine.
+
+Important
+  - Nothing on the stick is encrypted. Anyone who has the stick can read your files. Don't lose it.
+  - "Binux private session" in the boot menu keeps nothing, and does not use BINUX-FILES.
+  - Sticks that already had persistence set up with an earlier Binux version only have the settings area.

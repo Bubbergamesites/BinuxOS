@@ -1,0 +1,14 @@
+[Unit]
+Description=Binux: keep your files on the USB stick (readable on any computer)
+ConditionKernelCommandLine=boot=casper
+After=local-fs.target binux-persistence.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/binux/mount-files start
+ExecStop=/usr/lib/binux/mount-files stop
+
+[Install]
+WantedBy=multi-user.target

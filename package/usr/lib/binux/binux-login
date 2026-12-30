@@ -20,6 +20,13 @@ if [ ! -e "$FLAG" ] && [ "$READY" = 1 ]; then
   touch "$FLAG"
 fi
 
+if [ -e /run/binux-persistence-created ] && [ ! -e "$HOME/.cache/binux-persist-told" ]; then
+  MSG="Your USB stick now keeps your files. Documents, Downloads, Pictures, Music and Videos are stored on its BINUX-FILES drive, which you can open on any computer. Restart once to also keep your settings and apps."
+  if command -v kdialog >/dev/null; then kdialog --title "Binux" --passivepopup "$MSG" 30
+  elif command -v notify-send >/dev/null; then notify-send "Binux" "$MSG"; fi
+  mkdir -p "$HOME/.cache" && touch "$HOME/.cache/binux-persist-told"
+fi
+
 DONE="$HOME/.config/binux-migrations-done"
 touch "$DONE"
 for m in /usr/lib/binux/migrations.d/*.sh; do

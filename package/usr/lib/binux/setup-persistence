@@ -1,0 +1,109 @@
+#!/bin/bash
+# When Binux is running live from a USB stick, use the stick's unused space like this:
+#   1. "casper-rw"   (ext4)  - settings and installed apps; only Linux can read it
+#   2. "BINUX-FILES" (exFAT) - your Documents, Downloads, Pictures, Music, Videos; readable on Windows, Mac and Linux
+# It only ever ADDS partitions in free space; it never touches existing partitions.
+# The next boot (the boot menu has the "persistent" option by default) then keeps everything.
+
+log() { echo "binux-persistence: $*" >&2; }
+MIN_SECTORS=4194304   # need at least 2 GiB free
+
+part_name() {  # DISK NUMBER -> partition device name
+  case "$1" in *[0-9]) echo "${1}p${2}" ;; *) echo "${1}${2}" ;; esac
+}
+gpt_nums() { sgdisk -p "$1" 2>/dev/null | awk '/^ +[0-9]+ +[0-9]+ /{print $1}' | sort; }
+
+# add_partition DISK TABLE SIZE_MIB(0=all that is left) LABEL GPT_CODE MBR_TYPE  -> prints the new partition number
+add_partition() {
+  local DISK="$1" PT="$2" SZ="$3" LABEL="$4" GCODE="$5" DTYPE="$6" B A end spec
+  case "$PT" in
+    gpt)
+      if [ "$SZ" -gt 0 ]; then end="+${SZ}M"; else end=0; fi
+      B="$(gpt_nums "$DISK")"
+      sgdisk -n "0:0:$end" -t "0:$GCODE" -c "0:$LABEL" "$DISK" >/dev/null 2>&1 || return 1
+      A="$(gpt_nums "$DISK")"
+      comm -13 <(echo "$B") <(echo "$A") | head -n1
+      ;;
+    dos)
+      if [ "$SZ" -gt 0 ]; then spec=",${SZ}M,${DTYPE}"; else spec=",,${DTYPE}"; fi
+      echo "$spec" | sfdisk --append --quiet "$DISK" >/dev/null 2>&1 || return 1
+      sfdisk -d "$DISK" 2>/dev/null | grep -c '^/dev/'
+      ;;
+  esac
+}
+
+wait_for_part() {  # DISK NUMBER -> prints device once it exists
+  local PART; PART="$(part_name "$1" "$2")"
+  partx --add --nr "$2" "$1" 2>/dev/null || partprobe "$1" 2>/dev/null
+  udevadm settle 2>/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -b "$PART" ] && { echo "$PART"; return 0; }; sleep 1; done
+  return 1
+}
+
+make_persistence_partition() {   # DISK : adds the partitions and formats them
+  local DISK="$1" PT FIRST LAST FREE FREE_MIB CAS_MIB FILES_MIB N1 N2 P1 P2
+  PT="$(lsblk -dno PTTYPE "$DISK" 2>/dev/null)"
+  [ -n "$PT" ] || PT="$(blkid -p -o value -s PTTYPE "$DISK" 2>/dev/null)"
+  case "$PT" in
+    gpt)
+      command -v sgdisk >/dev/null || { log "sgdisk missing"; return 1; }
+      sgdisk -e "$DISK" >/dev/null 2>&1          # the stick was written from a smaller image: move the backup table to the end
+      FIRST="$(sgdisk -F "$DISK" 2>/dev/null | tail -n1)"
+      LAST="$(sgdisk -E "$DISK" 2>/dev/null | tail -n1)"
+      case "$FIRST$LAST" in *[!0-9]*|"") log "could not read free space"; return 1 ;; esac
+      FREE=$(( LAST - FIRST + 1 ))
+      ;;
+    dos)
+      FREE="$(sfdisk -F "$DISK" 2>/dev/null | awk '$1 ~ /^[0-9]+$/ && NF>=4 {if ($3>m) m=$3} END{print m+0}')"
+      ;;
+    *) log "unsupported partition table: '$PT'"; return 1 ;;
+  esac
+  [ "$FREE" -ge "$MIN_SECTORS" ] || { log "not enough free space ($FREE sectors)"; return 1; }
+
+  # split the free space: ~30% (2 to 10 GiB) for settings/apps, the rest for your files
+  FREE_MIB=$(( FREE / 2048 - 8 ))
+  CAS_MIB=$(( FREE_MIB * 30 / 100 ))
+  [ "$CAS_MIB" -lt 2048 ] && CAS_MIB=2048
+  [ "$CAS_MIB" -gt 10240 ] && CAS_MIB=10240
+  FILES_MIB=$(( FREE_MIB - CAS_MIB ))
+  if [ "$FILES_MIB" -lt 1024 ] || ! command -v mkfs.exfat >/dev/null 2>&1; then
+    CAS_MIB=0; FILES_MIB=0      # no room (or no exFAT tools): everything goes to casper-rw
+  fi
+
+  N1="$(add_partition "$DISK" "$PT" "$CAS_MIB" casper-rw 8300 83)" || return 1
+  [ -n "$N1" ] || { log "could not find the new partition"; return 1; }
+  if [ "$FILES_MIB" -gt 0 ]; then
+    N2="$(add_partition "$DISK" "$PT" 0 BINUX-FILES 0700 07)" || N2=""
+  fi
+  P1="$(wait_for_part "$DISK" "$N1")" || { log "partition $N1 did not appear"; return 1; }
+  mkfs.ext4 -F -q -L casper-rw "$P1" || return 1
+  log "created $P1 (casper-rw)"
+  if [ -n "${N2:-}" ]; then
+    if P2="$(wait_for_part "$DISK" "$N2")" && mkfs.exfat -L BINUX-FILES "$P2" >/dev/null 2>&1; then
+      log "created $P2 (BINUX-FILES, exFAT)"
+    else
+      log "could not set up the files partition; settings persistence still works"
+    fi
+  fi
+}
+
+main() {
+  grep -qw 'boot=casper' /proc/cmdline || exit 0                    # only in the live session
+  [ -e /run/binux-persistence-created ] && exit 0
+  # already set up (by us, or by Rufus/others)?
+  for L in casper-rw writable; do blkid -L "$L" >/dev/null 2>&1 && { log "persistence partition already exists"; exit 0; }; done
+  local SRC DISK
+  SRC="$(findmnt -n -o SOURCE /cdrom 2>/dev/null || findmnt -n -o SOURCE /run/live/medium 2>/dev/null)"
+  case "$SRC" in /dev/*) ;; *) log "not booted from a block device"; exit 0 ;; esac
+  DISK="/dev/$(lsblk -no pkname "$SRC" 2>/dev/null | head -n1)"
+  [ "$DISK" = "/dev/" ] && DISK="$SRC"
+  [ "$(lsblk -dno TYPE "$DISK" 2>/dev/null)" = "disk" ] || { log "$DISK is not a plain disk"; exit 0; }
+  udevadm info -q property -n "$DISK" 2>/dev/null | grep -q '^ID_BUS=usb' || { log "$DISK is not a USB stick"; exit 0; }
+  if make_persistence_partition "$DISK"; then
+    touch /run/binux-persistence-created
+  fi
+  exit 0
+}
+
+# run only when executed, not when sourced for testing
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main; fi

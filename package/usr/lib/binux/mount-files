@@ -1,0 +1,45 @@
+#!/bin/bash
+# Live USB session: mount the "BINUX-FILES" partition and use it for Documents, Downloads, Pictures, Music, Videos.
+# Those folders then also show up as normal folders when you plug the stick into Windows, Mac or Linux.
+FOLDERS="Documents Downloads Pictures Music Videos"
+MNT=/media/binux-files
+log() { echo "binux-files: $*" >&2; }
+
+mount_files() {   # DEVICE USER UID GID HOME
+  local DEV="$1" U="$2" UIDN="$3" GIDN="$4" H="$5" f
+  mkdir -p "$MNT"
+  command -v fsck.exfat >/dev/null && fsck.exfat -p "$DEV" >/dev/null 2>&1   # stick may have been pulled out without ejecting
+  mount -t exfat -o "uid=$UIDN,gid=$GIDN,fmask=0177,dmask=0077,iocharset=utf8,noatime" "$DEV" "$MNT" || { log "could not mount $DEV"; return 1; }
+  for f in $FOLDERS; do
+    mkdir -p "$MNT/$f" "$H/$f"
+    mount --bind "$MNT/$f" "$H/$f"
+  done
+  [ -e "$H/Binux Files" ] || ln -s "$MNT" "$H/Binux Files"
+  chown -h "$UIDN:$GIDN" "$H/Binux Files" 2>/dev/null
+  log "your files are on $DEV"
+}
+
+unmount_files() {  # HOME
+  local H="$1" f
+  for f in $FOLDERS; do mountpoint -q "$H/$f" && umount "$H/$f"; done
+  mountpoint -q "$MNT" && umount "$MNT"
+  sync
+}
+
+live_user() { getent passwd | awk -F: '$3>=999 && $3<60000 {print $1":"$3":"$4":"$6; exit}'; }
+
+main() {
+  grep -qw 'boot=casper' /proc/cmdline || exit 0
+  grep -qw 'persistent' /proc/cmdline || { log "private session: nothing is saved"; exit 0; }
+  local DEV INFO U UIDN GIDN H
+  DEV="$(blkid -L BINUX-FILES 2>/dev/null)" || exit 0
+  [ -b "$DEV" ] || exit 0
+  INFO="$(live_user)"; [ -n "$INFO" ] || { log "no live user found"; exit 0; }
+  IFS=: read -r U UIDN GIDN H <<< "$INFO"
+  case "$1" in
+    stop) unmount_files "$H" ;;
+    *)    mount_files "$DEV" "$U" "$UIDN" "$GIDN" "$H" ;;
+  esac
+  exit 0
+}
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi
