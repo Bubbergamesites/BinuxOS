@@ -1,0 +1,11 @@
+[Unit]
+Description=Binux: virtual machine access for administrators
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/binux/add-groups
+
+[Install]
+WantedBy=multi-user.target

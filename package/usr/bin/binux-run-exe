@@ -1,0 +1,15 @@
+#!/bin/bash
+# Opens a Windows program (.exe, .msi, .bat) with Wine, after a short warning.
+say() { kdialog --title "Windows programs" "$@"; }
+command -v wine >/dev/null || { say --error "Wine is not installed, so Windows programs can't run."; exit 1; }
+F="$1"
+if [ -z "$F" ]; then
+  F="$(say --getopenfilename "$HOME" "*.exe *.msi *.bat *.lnk *.EXE *.MSI|Windows programs")" || exit 0
+fi
+F="$(readlink -f -- "$F")"
+[ -f "$F" ] || { say --error "File not found."; exit 1; }
+say --warningcontinuecancel "Run $(basename -- "$F")?
+
+A Windows program can read and change your files, so only run ones you trust. Not every Windows program works on Binux." || exit 0
+cd "$(dirname -- "$F")" || exit 1
+exec wine start /unix "$F"

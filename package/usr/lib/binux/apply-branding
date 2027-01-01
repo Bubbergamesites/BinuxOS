@@ -250,7 +250,29 @@ privacy() {
   return 0
 }
 
-for step in os_release privacy icons wallpaper colours gtk_dark faces konsole sddm plymouth_theme grub_name installer_branding launchers start_icons app_names splash; do
+# double-clicking a Windows program opens it through Binux's runner (only where Wine is installed)
+exe_files() {
+  [ -x /usr/bin/wine ] || return 0
+  local f=/etc/xdg/mimeapps.list t
+  mkdir -p /etc/xdg; touch $f
+  grep -qxF '[Default Applications]' $f || echo '[Default Applications]' >> $f
+  for t in application/x-ms-dos-executable application/x-msdownload application/x-msdos-program application/x-msi application/x-ms-shortcut application/x-bat; do
+    sed -i "\\|^$t=|d" $f
+    sed -i "/^\\[Default Applications\\]\$/a $t=binux-run-exe.desktop" $f
+  done
+}
+
+# the desktop "Install" icon skips the setup screen, so it needs the same warning
+install_warning() {
+  local f
+  for f in /usr/share/applications/*calamares*.desktop; do
+    [ -f "$f" ] || continue
+    sed -i '/install-warning/! s|^Exec=\(.*calamares-launch.*\)$|Exec=/usr/lib/binux/install-warning \1|' "$f"
+  done
+  return 0
+}
+
+for step in os_release privacy icons wallpaper colours gtk_dark faces konsole sddm plymouth_theme grub_name installer_branding launchers start_icons app_names splash exe_files install_warning; do
   "$step" || echo "binux: step $step had a problem" >&2
 done
 echo "binux: branding applied (version $(cat /usr/share/binux/version 2>/dev/null))"

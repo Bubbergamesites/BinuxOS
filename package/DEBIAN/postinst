@@ -14,6 +14,7 @@ case "$1" in
     mkdir -p /etc/systemd/system/multi-user.target.wants
     ln -sf /usr/lib/systemd/system/binux-persistence.service /etc/systemd/system/multi-user.target.wants/binux-persistence.service
     ln -sf /usr/lib/systemd/system/binux-files.service /etc/systemd/system/multi-user.target.wants/binux-files.service
+    ln -sf /usr/lib/systemd/system/binux-groups.service /etc/systemd/system/multi-user.target.wants/binux-groups.service
     /usr/lib/binux/apply-branding --quiet || true
     sysctl -q -p /usr/lib/sysctl.d/60-binux-privacy.conf 2>/dev/null || true
     systemctl try-restart systemd-resolved NetworkManager 2>/dev/null || true

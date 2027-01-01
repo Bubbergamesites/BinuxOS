@@ -1,0 +1,16 @@
+APPS THAT COME WITH BINUX
+=========================
+Virtual Machine Manager   Run another operating system in a window (bring your own ISO).
+                          Faster if virtualisation (VT-x / AMD-V) is switched on in the BIOS.
+Run Windows Program       Double-click a .exe or .msi. Uses Wine: many programs work, some never will
+                          (for example games with anti-cheat).
+RetroArch                 NES, SNES, Game Boy / GBA, Sega and PlayStation emulator. No games included.
+                          Use "Load Core", then "Load Content".
+Strawberry, VLC           Music and video.
+GIMP, OBS Studio          Picture editing and screen recording.
+SuperTux                  A platform game.
+Discover                  App store, including Flathub.
+Timeshift                 System snapshots (installed systems).
+
+On the live USB, virtual machines and newly installed apps take up space on the stick (or in memory
+in a private session). Keep them small.

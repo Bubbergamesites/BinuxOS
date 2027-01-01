@@ -13,6 +13,7 @@ mkdir -p /tmp/src && cd /tmp/src
 curl -fsSL "http://archive.ubuntu.com/ubuntu/pool/universe/k/kubuntu-installer-prompt/kubuntu-installer-prompt_${V#*:}.tar.xz" | tar -xJ --strip-components=1
 
 sed -i 's/Kubuntu/Binux/g' src/*.ui src/*.cpp src/*.h src/translations/*.ts
+python3 /tmp/patch-prompt.py src
 cp /tmp/binux-prompt/logo.png img/kubuntu-logo.png
 cp /tmp/binux-prompt/background.png img/background.png
 

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Asks before starting the installer from the desktop icon. Usage: install-warning COMMAND...
+if command -v kdialog >/dev/null 2>&1; then
+  kdialog --title "Install Binux?" --warningcontinuecancel "We recommend trying Binux from the USB stick instead of installing it.
+
+Installing can permanently erase Windows and ALL your files on this computer. Back them up first." \
+    --continue-label "Install anyway" || exit 0
+fi
+exec "$@"

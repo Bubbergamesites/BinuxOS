@@ -26,7 +26,7 @@ trap cleanup EXIT
 rebrand_setup_screen() {
   local OV="$WORK/ov"
   if [ ! -x "$CH/usr/bin/kubuntu-installer-prompt" ]; then
-    echo "::warning::setup screen program not found in this release; leaving it as is"; return 0
+    echo "::error::setup screen program not found in this release, so the install warning cannot be added"; return 1
   fi
   mkdir -p "$OV" "$WORK/ov-upper" "$WORK/ov-work" || return 1
   mount -t overlay overlay -o "lowerdir=$CH,upperdir=$WORK/ov-upper,workdir=$WORK/ov-work" "$OV" || return 1
@@ -34,13 +34,13 @@ rebrand_setup_screen() {
     && mount -t tmpfs tmpfs "$OV/run" || { umount -R -l "$OV" 2>/dev/null; return 1; }
   rm -f "$OV/etc/resolv.conf"; echo 'nameserver 1.1.1.1' > "$OV/etc/resolv.conf"
   mkdir -p "$OV/tmp"
-  cp -r "$ROOT/assets/prompt" "$OV/tmp/binux-prompt" && cp "$ROOT/build/rebuild-prompt.sh" "$OV/tmp/" || { umount -R -l "$OV" 2>/dev/null; return 1; }
+  cp -r "$ROOT/assets/prompt" "$OV/tmp/binux-prompt" && cp "$ROOT/build/rebuild-prompt.sh" "$ROOT/build/patch-prompt.py" "$OV/tmp/" || { umount -R -l "$OV" 2>/dev/null; return 1; }
   if chroot "$OV" /bin/bash /tmp/rebuild-prompt.sh && [ -x "$OV/tmp/src/out/kubuntu-installer-prompt" ]; then
     install -m755 "$OV/tmp/src/out/kubuntu-installer-prompt" "$CH/usr/bin/kubuntu-installer-prompt"
     echo "    setup screen rebuilt"
     local rc=0
   else
-    echo "::warning::could not rebuild the setup screen; it will still say Kubuntu"
+    echo "::error::could not rebuild the setup screen"
     local rc=1
   fi
   umount -R -l "$OV" 2>/dev/null
@@ -154,7 +154,8 @@ rm -rf "$CH"/var/lib/apt/lists/* "$CH"/var/cache/apt/archives/*.deb
 for m in run dev/pts dev sys proc; do umount -lf "$CH/$m"; done
 
 echo "==> Rebranding the setup screen"
-rebrand_setup_screen || echo "WARN: setup screen rebrand failed (see warning above); continuing"
+# not optional: without it the ISO would have no "installing erases Windows" warning
+rebrand_setup_screen
 
 if [ "${PATCH_LIVE_SPLASH:-true}" = "true" ]; then
   patch_live_initrd || echo "::warning::live boot animation patch FAILED, so the USB still shows the Kubuntu boot screen (search this log for 'initrd')"
@@ -188,6 +189,14 @@ if m:
 else:
     print("WARN: could not find the main boot entry; persistence not added to the boot menu")
     s = add(s)
+# a fallback for graphics cards that give a black screen
+if 'nomodeset' not in s:
+    m = re.search(r'menuentry\s+"Try or Install Binux"[^{]*\{.*?\n\}', s, re.S)
+    if m:
+        safe = m.group(0).replace('"Try or Install Binux"', '"Binux (safe graphics, if the screen stays black)"', 1)
+        safe = re.sub(r'(--id\s+)(\S+)', r'\1\2-safe', safe)
+        safe = re.sub(r'(/casper/vmlinuz)', r'\1 nomodeset', safe)
+        s = s[:m.end()] + "\n\n" + safe + s[m.end():]
 open(p, 'w').write(s)
 PY
 ( cd "$ISO_DIR" && find . -type f ! -name md5sum.txt ! -name boot.catalog -print0 | xargs -0 md5sum > md5sum.txt )
@@ -196,6 +205,11 @@ echo "==> [7/7] Building the bootable ISO"
 BOOT_ARGS="$(xorriso -indev "$WORK/base.iso" -report_el_torito as_mkisofs 2>/dev/null | grep -v -e '^-V ' -e '^--modification-date' | tr '\n' ' ')"
 echo "    boot args: $BOOT_ARGS"
 eval "xorriso -as mkisofs -r -iso-level 3 -V 'Binux' -o '$OUT/Binux.iso' $BOOT_ARGS '$ISO_DIR'"
+# fail the build if the ISO lost either way of booting (older BIOS PCs and UEFI PCs)
+REPORT="$(xorriso -indev "$OUT/Binux.iso" -report_el_torito plain 2>/dev/null)"
+echo "$REPORT"
+grep -Eq 'El Torito boot img :.*BIOS' <<<"$REPORT" || { echo "::error::ISO has no BIOS boot entry"; exit 1; }
+grep -Eq 'El Torito boot img :.*UEFI' <<<"$REPORT" || { echo "::error::ISO has no UEFI boot entry"; exit 1; }
 ( cd "$OUT" && sha256sum Binux.iso > Binux.iso.sha256 )
 chmod -R a+r "$OUT"
 ls -lh "$OUT"

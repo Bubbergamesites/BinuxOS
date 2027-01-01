@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Run Windows Program
+Comment=Open a .exe or .msi file with Wine
+Exec=/usr/bin/binux-run-exe %f
+TryExec=wine
+Icon=wine
+Categories=Utility;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msdos-program;application/x-msi;application/x-ms-shortcut;application/x-bat;

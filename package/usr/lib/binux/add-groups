@@ -1,0 +1,9 @@
+#!/bin/sh
+# Lets administrator accounts use virtual machines without extra setup.
+getent passwd | awk -F: '$3>=999 && $3<60000 {print $1}' | while read -r u; do
+  id -nG "$u" | grep -qw sudo || continue
+  for g in libvirt kvm; do
+    getent group "$g" >/dev/null && usermod -aG "$g" "$u"
+  done
+done
+exit 0
